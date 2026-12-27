@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Night Highway</title>
+<meta name="claude:search" content="Night Highway is a single-player car racing game. Steer between four lanes, dodge traffic and collect fuel. It is a top-down arcade driving game for keyboard or touch.">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;--bg:#e9eefb;--ink:#17203f;--hot:#ffb000;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1430;--ink:#eef1ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1430;--ink:#eef1ff;color-scheme:dark}
+*{box-sizing:inherit;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:600 15px Nunito,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px;user-select:none;-webkit-user-select:none}
+h1{font:24px Bungee,Impact,sans-serif}
+#hud{display:flex;gap:16px;font-weight:800;flex-wrap:wrap;justify-content:center}
+#wrap{flex:1;min-height:0;width:100%;display:flex;justify-content:center}
+canvas{height:100%;max-width:100%;aspect-ratio:3/5;object-fit:contain;border-radius:12px;touch-action:none}
+#pad{display:flex;gap:8px;width:min(100%,380px)}
+button{flex:1;font:800 17px Nunito,system-ui,sans-serif;padding:12px;border:0;border-radius:10px;background:var(--hot);color:#17203f;touch-action:none;cursor:pointer}
+button:focus-visible{outline:3px solid var(--ink)}
+</style>
+</head>
+<body>
+<h1>Night Highway</h1>
+<div id="hud"><span id="s"></span><span id="v"></span><span id="l"></span><span id="b"></span></div>
+<div id="wrap"><canvas id="c" width="360" height="600" aria-label="Road with your car and traffic"></canvas></div>
+<div id="pad"><button id="L">Left</button><button id="go">Start</button><button id="N">Boost</button><button id="R">Right</button></div>
+<script>
+const $=id=>document.getElementById(id),x=$('c').getContext('2d');
+const keys={},COL=['#4cc9f0','#80ed99','#f4f1ff','#b79cff'];
+let car,things,score,lives,speed,state='ready',gap,dash=0,safe,best=0,last=0;
+try{best=+localStorage.getItem('nh-best')||0}catch(e){}
+function reset(){car={x:180,y:510};things=[];score=0;lives=3;gap=0;safe=0;speed=260}
+function start(){if(state==='paused'){state='play'}else if(state==='play'){state='paused'}else{reset();state='play'}label()}
+function label(){$('go').textContent=state==='play'?'Pause':state==='paused'?'Resume':state==='over'?'Restart':'Start'}
+$('go').onclick=()=>{start();$('go').blur()};
+for(const [id,k] of [['L','l'],['R','r'],['N','n']]){const b=$(id);b.onpointerdown=e=>{keys[k]=1;b.setPointerCapture(e.pointerId)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys[k]=0}
+const map={ArrowLeft:'l',a:'l',ArrowRight:'r',d:'r',ArrowUp:'n',w:'n'};
+addEventListener('keydown',e=>{const k=map[e.key]||map[e.key.toLowerCase()];if(k){keys[k]=1;e.preventDefault()}if(e.code==='Space'){e.preventDefault();if(!e.repeat)start()}});
+addEventListener('keyup',e=>{const k=map[e.key]||map[e.key.toLowerCase()];if(k)keys[k]=0});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=0;if(state==='play'){state='paused';label()}});
+function box(a,b,w,h,r,c){x.fillStyle=c;x.beginPath();x.roundRect?x.roundRect(a,b,w,h,r):x.rect(a,b,w,h);x.fill()}
+function drawCar(cx,cy,c,mine){
+ for(const dx of[-25,17])for(const dy of[-28,14])box(cx+dx,cy+dy,8,18,3,'#05060d');
+ box(cx-20,cy-36,40,72,12,c);
+ box(cx-14,cy-(mine?14:-2),28,16,5,'#17203f');
+ const f=mine?-36:31;box(cx-16,cy+f,9,5,2,'#fff3b0');box(cx+7,cy+f,9,5,2,'#fff3b0');
+}
+function update(dt){
+ const boost=keys.n?1.6:1;
+ speed=Math.min(560,speed+dt*5);
+ const move=speed*boost*dt;
+ car.x=Math.max(62,Math.min(298,car.x+((keys.r?1:0)-(keys.l?1:0))*320*dt));
+ score+=move/20;dash=(dash+move)%80;safe-=dt;gap-=move;
+ if(gap<=0){
+  gap=210;const lane=Math.random()*4|0,fuel=Math.random()<.1;
+  things.push({x:75+lane*70,y:-60,fuel,c:COL[Math.random()*4|0]});
+ }
+ for(const t of things){
+  t.y+=move*(t.fuel?1:.8);
+  if(!t.done&&Math.abs(t.x-car.x)<(t.fuel?34:38)&&Math.abs(t.y-car.y)<(t.fuel?48:66)){
+   if(t.fuel){t.done=1;lives=Math.min(3,lives+1);score+=100}
+   else if(safe<=0){t.done=1;lives--;safe=1.5;speed=Math.max(260,speed-90)}
+  }
+ }
+ things=things.filter(t=>t.y<680&&!(t.fuel&&t.done));
+ if(lives<=0){state='over';label();if(score>best){best=score|0;try{localStorage.setItem('nh-best',best)}catch(e){}}}
+}
+function draw(){
+ box(0,0,360,600,0,'#123a3a');box(40,0,280,600,0,'#2b3050');
+ box(40,0,5,600,0,'#ffb000');box(315,0,5,600,0,'#ffb000');
+ for(let y=-80+dash;y<600;y+=80)for(const l of[108,178,248])box(l,y,4,40,2,'#cfd6ff');
+ for(const t of things){
+  if(t.fuel){box(t.x-16,t.y-18,32,36,7,'#ffb000');x.fillStyle='#17203f';x.font='800 20px sans-serif';x.textAlign='center';x.fillText('F',t.x,t.y+7)}
+  else drawCar(t.x,t.y,t.c);
+ }
+ if(safe<=0||(safe*10|0)%2)drawCar(car.x,car.y,'#ff4d6d',1);
+ if(state!=='play'){
+  box(30,220,300,130,14,'rgba(10,14,36,.92)');x.fillStyle='#fff';x.textAlign='center';
+  x.font='26px Bungee,Impact,sans-serif';
+  x.fillText(state==='over'?'Crashed out':state==='paused'?'Paused':'Ready?',180,265);
+  x.font='800 15px Nunito,sans-serif';
+  x.fillText(state==='over'?'Your score: '+(score|0):'Dodge traffic. Grab F for a life.',180,298);
+  x.fillText('Press Space or the yellow button',180,325);
+ }
+ $('s').textContent='Score '+(score|0);
+ $('v').textContent=(state==='play'?speed*(keys.n?1.6:1)/3|0:0)+' km/h';
+ $('l').textContent='Lives '+lives;
+ $('b').textContent='Best '+best;
+}
+function loop(t){const dt=Math.min(.04,(t-last)/1000);last=t;if(state==='play')update(dt);draw();requestAnimationFrame(loop)}
+reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
